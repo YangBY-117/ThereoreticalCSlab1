@@ -1,32 +1,56 @@
 from __future__ import annotations
 
+import argparse
+import sys
+from pathlib import Path
+
 from output import format_output
 from parser import parse_input
 from subset_construction import construct_dfa
 
 
-def run_demo() -> None:
-    """
-    Minimal demo entrypoint.
+def _build_arg_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Convert NFA(with eps) to DFA using subset construction."
+    )
+    parser.add_argument(
+        "input_file",
+        nargs="?",
+        help="Path to JSON file that contains NFA definition.",
+    )
+    parser.add_argument("--stdin", action="store_true", help="Read NFA text from stdin.")
+    return parser
 
-    TODO: Replace with CLI/file parser according to course input format.
-    """
-    sample_input = {
-        "nfa_states": ["A", "B", "C"],
-        "alphabet": ["0", "1", "eps"],
-        "start_state": "A",
-        "accept_states": ["C"],
-        "transitions": {
-            "A": {"eps": {"B"}},
-            "B": {"1": {"C"}},
-            "C": {},
-        },
-    }
 
-    nfa = parse_input(sample_input)
+def _resolve_raw_input(args: argparse.Namespace) -> str | Path:
+    selected_count = int(bool(args.input_file)) + int(args.stdin)
+    if selected_count != 1:
+        raise ValueError("Choose exactly one input source: input_file or --stdin")
+
+    if args.input_file:
+        return Path(args.input_file)
+    return sys.stdin.read()
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = _build_arg_parser()
+    args = parser.parse_args(argv)
+
+    try:
+        raw_input = _resolve_raw_input(args)
+    except ValueError as exc:
+        parser.error(str(exc))
+
+    try:
+        nfa = parse_input(raw_input)
+    except (OSError, TypeError, ValueError) as exc:
+        print(f"Input error: {exc}", file=sys.stderr)
+        return 2
+
     dfa = construct_dfa(nfa)
     print(format_output(dfa))
+    return 0
 
 
 if __name__ == "__main__":
-    run_demo()
+    raise SystemExit(main())

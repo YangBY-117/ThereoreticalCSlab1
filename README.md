@@ -45,7 +45,31 @@ Subset construction follows lab constraints:
 ## Run
 
 ```bash
-python main.py
+python main.py path/to/nfa.txt
+cat nfa.txt | python main.py --stdin
+```
+
+Input sources are mutually exclusive: choose one of `input_file` or `--stdin`.
+
+NFA text input format:
+
+```text
+N M T
+<alphabet symbols separated by spaces>
+<start_state>
+F <accept_state_1> <accept_state_2> ...
+<from symbol to>
+... (T lines)
+```
+
+DFA output format:
+
+```text
+<dfa_state_count>
+<dfa_start_state>
+K <dfa_accept_state_1> <dfa_accept_state_2> ...
+<from symbol to>
+...
 ```
 
 ## Test
@@ -64,5 +88,5 @@ python -m unittest tests.py -v
 ## Current Assumptions
 
 - `eps_symbol` is fixed to `"eps"` unless overridden in parser input.
-- Input format is currently Python dictionary (minimal skeleton only).
-- Course-specific file/CLI I/O is intentionally left as TODO for team integration.
+- Assignment text input format is fully supported and validated by `parse_input`.
+- Parser also accepts dict/JSON input for internal tests and debugging.

@@ -8,12 +8,28 @@ State = str
 Symbol = str
 StateSet = Set[State]
 CanonicalSubset = FrozenSet[State]
+# 作用: NFA 统一转移表结构。
+# 输入格式: from_state(str) -> symbol(str) -> to_states(set[str])。
+# 输出格式: Dict[State, Dict[Symbol, Set[State]]]。
 TransitionTable = Dict[State, Dict[Symbol, Set[State]]]
 
 
 @dataclass
 class NFA:
-    """Core NFA model used across parser/epsilon/subset_construction modules."""
+    """
+    作用: 表示输入解析后的 NFA 统一数据模型。
+
+    输入格式(各字段):
+    - nfa_states: Set[str]
+    - alphabet: Set[str]
+    - start_state: str
+    - accept_states: Set[str]
+    - transitions: Dict[str, Dict[str, Set[str]]]
+    - eps_symbol: str
+
+    输出格式:
+    - NFA 实例(供 epsilon_closure/move/子集构造主流程直接消费)。
+    """
 
     nfa_states: Set[State]
     alphabet: Set[Symbol]
