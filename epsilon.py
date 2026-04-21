@@ -7,7 +7,7 @@ from model import CanonicalSubset, State, StateSet, TransitionTable
 
 
 def canonical_subset(state_set: Iterable[State]) -> CanonicalSubset:
-    """Return stable canonical subset form for visited/map keys."""
+    """Convert a state collection to a hashable canonical subset."""
     return frozenset(state_set)
 
 
@@ -16,25 +16,18 @@ def epsilon_closure(
     transitions: TransitionTable,
     eps_symbol: str = "eps",
 ) -> StateSet:
-    """
-    Compute ε-closure(state_set).
-
-    Correctness notes / invariants:
-    1) Result includes input `state_set` itself.
-    2) Uses visited set to avoid infinite loops under ε-cycles.
-    3) Traversal strategy is BFS with queue, consistent with project style.
-    """
+    """Return all states reachable from state_set using only epsilon edges."""
     closure: Set[State] = set(state_set)
-    bfs_queue = deque(state_set)
+    queue = deque(closure)
 
-    while bfs_queue:
-        current_state = bfs_queue.popleft()
+    while queue:
+        current_state = queue.popleft()
         next_states = transitions.get(current_state, {}).get(eps_symbol, set())
 
         for next_state in next_states:
             if next_state not in closure:
                 closure.add(next_state)
-                bfs_queue.append(next_state)
+                queue.append(next_state)
 
     return closure
 
@@ -44,12 +37,8 @@ def move(
     symbol: str,
     transitions: TransitionTable,
 ) -> StateSet:
-    """
-    One-step move without ε-expansion.
-
-    Returns union of transitions[s][symbol] for s in state_set.
-    """
+    """Return one-step NFA move on symbol without epsilon expansion."""
     result: Set[State] = set()
-    for from_state in state_set:
-        result |= transitions.get(from_state, {}).get(symbol, set())
+    for state in state_set:
+        result.update(transitions.get(state, {}).get(symbol, set()))
     return result
