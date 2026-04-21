@@ -1,0 +1,12 @@
+{
+  "nfa_states": ["S", "A"],
+  "alphabet": ["0", "eps"],
+  "start_state": "S",
+  "accept_states": ["A"],
+  "transitions": {
+    "S": {
+      "0": ["A"]
+    },
+    "A": {}
+  }
+}

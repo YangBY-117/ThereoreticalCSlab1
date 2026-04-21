@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 import json
-import tempfile
 import unittest
 from pathlib import Path
 
 from epsilon import epsilon_closure
+from model import DFA
 from output import format_output
 from parser import parse_input
 from subset_construction import construct_dfa
@@ -126,11 +126,9 @@ class TestParser(unittest.TestCase):
         self.assertEqual(nfa.transitions["S"]["0"], {"A"})
 
     def test_parse_from_json_file(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            file_path = Path(tmp_dir) / "nfa.json"
-            file_path.write_text(json.dumps(self.valid_payload), encoding="utf-8")
-            nfa = parse_input(file_path)
-            self.assertEqual(nfa.accept_states, {"A"})
+        file_path = Path(__file__).resolve().parent / "samples" / "parser_payload.json"
+        nfa = parse_input(file_path)
+        self.assertEqual(nfa.accept_states, {"A"})
 
     def test_parse_missing_required_key_raises(self) -> None:
         payload = dict(self.valid_payload)
@@ -181,26 +179,43 @@ class TestOutput(unittest.TestCase):
         self.assertEqual(output_text, expected)
 
     def test_output_accept_state_sort_is_numeric(self) -> None:
-        nfa = parse_input(
-            {
-                "nfa_states": ["S", "A", "B", "C"],
-                "alphabet": ["0"],
-                "start_state": "S",
-                "accept_states": ["A", "B", "C"],
-                "transitions": {
-                    "S": {"0": {"A", "B", "C"}},
-                    "A": {},
-                    "B": {},
-                    "C": {},
-                },
-            }
+        dfa = DFA(
+            dfa_states={"q0", "q1", "q2", "q10"},
+            alphabet={"a"},
+            start_state="q0",
+            accept_states={"q10", "q2", "q1"},
+            dfa_transitions={"q0": {"a": "q1"}},
         )
-        dfa = construct_dfa(nfa)
+
         output_text = format_output(dfa)
         accept_line = output_text.splitlines()[2]
+        self.assertEqual(accept_line, "3 q1 q2 q10")
 
-        # q2 should appear before q10-like names if they exist.
-        self.assertTrue(accept_line.startswith("1 ") or accept_line.startswith("2 ") or accept_line.startswith("3 "))
+    def test_output_omits_dead_state_transitions(self) -> None:
+        raw_input = "\n".join(
+            [
+                "2 2 1",
+                "a b",
+                "q0",
+                "1 q1",
+                "q0 a q1",
+            ]
+        )
+        nfa = parse_input(raw_input)
+        dfa = construct_dfa(nfa)
+
+        output_text = format_output(dfa)
+        self.assertEqual(
+            output_text,
+            "\n".join(
+                [
+                    "2",
+                    "q0",
+                    "1 q1",
+                    "q0 a q1",
+                ]
+            ),
+        )
 
 
 class TestTextInputFormat(unittest.TestCase):

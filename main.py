@@ -16,7 +16,7 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "input_file",
         nargs="?",
-        help="Path to JSON file that contains NFA definition.",
+        help="Path to an NFA input file in assignment text format or JSON.",
     )
     parser.add_argument("--stdin", action="store_true", help="Read NFA text from stdin.")
     return parser
