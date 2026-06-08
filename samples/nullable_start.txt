@@ -1,0 +1,7 @@
+CFG
+variables: S A
+terminals: a
+start: S
+productions:
+S -> A
+A -> eps | a

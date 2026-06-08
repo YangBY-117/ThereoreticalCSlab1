@@ -1,54 +1,50 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, FrozenSet, Set
+from typing import Dict, Set, Tuple
 
 
-State = str
 Symbol = str
-StateSet = Set[State]
-CanonicalSubset = FrozenSet[State]
-# 作用: NFA 统一转移表结构。
-# 输入格式: from_state(str) -> symbol(str) -> to_states(set[str])。
-# 输出格式: Dict[State, Dict[Symbol, Set[State]]]。
-TransitionTable = Dict[State, Dict[Symbol, Set[State]]]
+Variable = str
+Rhs = Tuple[Symbol, ...]
+ProductionMap = Dict[Variable, Set[Rhs]]
 
 
 @dataclass
-class NFA:
-    """
-    作用: 表示输入解析后的 NFA 统一数据模型。
+class CFG:
+    variables: Set[Variable]
+    terminals: Set[Symbol]
+    start_symbol: Variable
+    productions: ProductionMap = field(default_factory=dict)
+    epsilon_symbol: str = "eps"
 
-    输入格式(各字段):
-    - nfa_states: Set[str]
-    - alphabet: Set[str]
-    - start_state: str
-    - accept_states: Set[str]
-    - transitions: Dict[str, Dict[str, Set[str]]]
-    - eps_symbol: str
+    def normalized(self) -> "CFG":
+        productions = {variable: set(self.productions.get(variable, set())) for variable in self.variables}
+        return CFG(
+            variables=set(self.variables),
+            terminals=set(self.terminals),
+            start_symbol=self.start_symbol,
+            productions=productions,
+            epsilon_symbol=self.epsilon_symbol,
+        )
 
-    输出格式:
-    - NFA 实例(供 epsilon_closure/move/子集构造主流程直接消费)。
-    """
 
-    nfa_states: Set[State]
-    alphabet: Set[Symbol]
-    start_state: State
-    accept_states: Set[State]
-    transitions: TransitionTable
-    eps_symbol: Symbol = "eps"
+@dataclass(frozen=True)
+class PDATransition:
+    from_state: str
+    input_symbol: str
+    stack_top: str
+    to_state: str
+    push_symbols: Tuple[str, ...]
 
 
 @dataclass
-class DFA:
-    """Canonical DFA result generated from subset construction."""
-
-    dfa_states: Set[State] = field(default_factory=set)
-    alphabet: Set[Symbol] = field(default_factory=set)
-    start_state: State | None = None
-    accept_states: Set[State] = field(default_factory=set)
-    dfa_transitions: Dict[State, Dict[Symbol, State]] = field(default_factory=dict)
-
-    # Mapping tables kept explicit for teamwork/debug/report writing.
-    subset_to_dfa_id: Dict[CanonicalSubset, State] = field(default_factory=dict)
-    dfa_id_to_subset: Dict[State, CanonicalSubset] = field(default_factory=dict)
+class PDA:
+    states: Set[str]
+    input_symbols: Set[str]
+    stack_symbols: Set[str]
+    start_state: str
+    start_stack_symbol: str
+    transitions: list[PDATransition]
+    accept_states: Set[str] = field(default_factory=set)
+    epsilon_symbol: str = "eps"

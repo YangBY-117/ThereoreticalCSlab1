@@ -1,0 +1,10 @@
+CFG
+variables: S A B C D
+terminals: a b c d
+start: S
+productions:
+S -> a | bA | B | ccD
+A -> abB | eps
+B -> aA
+C -> ddC
+D -> ddd

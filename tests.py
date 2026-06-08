@@ -1,259 +1,142 @@
 from __future__ import annotations
 
-import json
 import unittest
-from pathlib import Path
 
-from epsilon import epsilon_closure
-from model import DFA
-from output import format_output
-from parser import parse_input
-from subset_construction import construct_dfa
+from grammar_transform import has_epsilon_production, has_unit_production, simplify_cfg
+from parser import parse_cfg_input, parse_pda_input
+from pda_to_cfg import convert_pda_to_cfg
 
 
-class TestEpsilonClosure(unittest.TestCase):
-    def test_epsilon_closure_without_cycle(self) -> None:
-        transitions = {
-            "A": {"eps": {"B"}},
-            "B": {"eps": {"C"}},
-            "C": {},
-        }
-        result = epsilon_closure({"A"}, transitions, "eps")
-        self.assertEqual(result, {"A", "B", "C"})
-
-    def test_epsilon_closure_with_cycle(self) -> None:
-        transitions = {
-            "A": {"eps": {"B"}},
-            "B": {"eps": {"A", "C"}},
-            "C": {},
-        }
-        result = epsilon_closure({"A"}, transitions, "eps")
-        self.assertEqual(result, {"A", "B", "C"})
+CFG_SAMPLE = """
+CFG
+variables: S A B C D
+terminals: a b c d
+start: S
+productions:
+S -> a | bA | B | ccD
+A -> abB | eps
+B -> aA
+C -> ddC
+D -> ddd
+"""
 
 
-class TestSubsetConstructionSkeleton(unittest.TestCase):
-    def test_nfa_without_epsilon_transition(self) -> None:
-        nfa = parse_input(
-            {
-                "nfa_states": ["S", "T"],
-                "alphabet": ["0"],
-                "start_state": "S",
-                "accept_states": ["T"],
-                "transitions": {"S": {"0": {"T"}}, "T": {}},
-            }
-        )
-        dfa = construct_dfa(nfa)
-        self.assertEqual(dfa.start_state, "q0")
-        self.assertIn("q1", dfa.dfa_states)
-
-    def test_epsilon_no_cycle(self) -> None:
-        nfa = parse_input(
-            {
-                "nfa_states": ["A", "B", "C"],
-                "alphabet": ["x", "eps"],
-                "start_state": "A",
-                "accept_states": ["C"],
-                "transitions": {
-                    "A": {"eps": {"B"}},
-                    "B": {"x": {"C"}},
-                    "C": {},
-                },
-            }
-        )
-        dfa = construct_dfa(nfa)
-        self.assertEqual(dfa.dfa_transitions["q0"]["x"], "q1")
-
-    def test_dead_state_is_omitted_when_move_empty(self) -> None:
-        nfa = parse_input(
-            {
-                "nfa_states": ["S"],
-                "alphabet": ["0"],
-                "start_state": "S",
-                "accept_states": ["S"],
-                "transitions": {"S": {}},
-            }
-        )
-        dfa = construct_dfa(nfa)
-        self.assertEqual(dfa.dfa_transitions.get("q0", {}), {})
-        self.assertEqual(dfa.dfa_states, {"q0"})
-
-    def test_accept_state_detection(self) -> None:
-        nfa = parse_input(
-            {
-                "nfa_states": ["S", "A"],
-                "alphabet": ["1"],
-                "start_state": "S",
-                "accept_states": ["A"],
-                "transitions": {"S": {"1": {"A"}}, "A": {}},
-            }
-        )
-        dfa = construct_dfa(nfa)
-        self.assertIn("q1", dfa.accept_states)
-
-    def test_bfs_numbering_stable(self) -> None:
-        nfa = parse_input(
-            {
-                "nfa_states": ["S", "A", "B"],
-                "alphabet": ["0", "1"],
-                "start_state": "S",
-                "accept_states": ["B"],
-                "transitions": {
-                    "S": {"0": {"A"}, "1": {"B"}},
-                    "A": {},
-                    "B": {},
-                },
-            }
-        )
-        dfa = construct_dfa(nfa)
-        # Deterministic symbol iteration makes first discovered subsets stable.
-        self.assertEqual(dfa.dfa_transitions["q0"]["0"], "q1")
-        self.assertEqual(dfa.dfa_transitions["q0"]["1"], "q2")
+PDA_SAMPLE = """
+PDA
+states: q0 q1
+input_symbols: a b
+stack_symbols: B z0
+start_state: q0
+start_stack: z0
+accept_states:
+transitions:
+q0 b z0 -> q0 Bz0
+q0 b B -> q0 BB
+q0 a B -> q1 eps
+q1 a B -> q1 eps
+q1 eps B -> q1 eps
+q1 eps z0 -> q1 eps
+"""
 
 
-class TestParser(unittest.TestCase):
-    def setUp(self) -> None:
-        self.valid_payload = {
-            "nfa_states": ["S", "A"],
-            "alphabet": ["0", "eps"],
-            "start_state": "S",
-            "accept_states": ["A"],
-            "transitions": {"S": {"0": ["A"]}, "A": {}},
-        }
+class TestCfgParserAndTransform(unittest.TestCase):
+    def test_assignment_cfg_sample_is_simplified(self) -> None:
+        cfg = parse_cfg_input(CFG_SAMPLE)
+        simplified = simplify_cfg(cfg)
 
-    def test_parse_from_json_string(self) -> None:
-        nfa = parse_input(json.dumps(self.valid_payload))
-        self.assertEqual(nfa.start_state, "S")
-        self.assertEqual(nfa.transitions["S"]["0"], {"A"})
+        self.assertEqual(simplified.start_symbol, "S")
+        self.assertEqual(simplified.variables, {"S", "A", "B", "D"})
+        self.assertEqual(simplified.terminals, {"a", "b", "c", "d"})
+        self.assertFalse(has_epsilon_production(simplified, ignore_start=False))
+        self.assertFalse(has_unit_production(simplified))
+        self.assertNotIn("C", simplified.productions)
 
-    def test_parse_from_json_file(self) -> None:
-        file_path = Path(__file__).resolve().parent / "samples" / "parser_payload.json"
-        nfa = parse_input(file_path)
-        self.assertEqual(nfa.accept_states, {"A"})
-
-    def test_parse_missing_required_key_raises(self) -> None:
-        payload = dict(self.valid_payload)
-        del payload["start_state"]
-
-        with self.assertRaises(ValueError):
-            parse_input(payload)
-
-    def test_parse_rejects_unknown_transition_state(self) -> None:
-        payload = dict(self.valid_payload)
-        payload["transitions"] = {"S": {"0": ["X"]}, "A": {}}
-
-        with self.assertRaises(ValueError):
-            parse_input(payload)
-
-
-class TestOutput(unittest.TestCase):
-    def test_output_matches_assignment_sample(self) -> None:
-        raw_input = "\n".join(
-            [
-                "2 2 4",
-                "a b",
-                "q0",
-                "1 q0",
-                "q0 a q0",
-                "q0 a q1",
-                "q0 b q1",
-                "q1 b q0",
-            ]
-        )
-        nfa = parse_input(raw_input)
-        dfa = construct_dfa(nfa)
-
-        output_text = format_output(dfa)
-        expected = "\n".join(
-            [
-                "3",
-                "q0",
-                "2 q0 q1",
-                "q0 a q1",
-                "q0 b q2",
-                "q1 a q1",
-                "q1 b q1",
-                "q2 b q0",
-            ]
-        )
-
-        self.assertEqual(output_text, expected)
-
-    def test_output_accept_state_sort_is_numeric(self) -> None:
-        dfa = DFA(
-            dfa_states={"q0", "q1", "q2", "q10"},
-            alphabet={"a"},
-            start_state="q0",
-            accept_states={"q10", "q2", "q1"},
-            dfa_transitions={"q0": {"a": "q1"}},
-        )
-
-        output_text = format_output(dfa)
-        accept_line = output_text.splitlines()[2]
-        self.assertEqual(accept_line, "3 q1 q2 q10")
-
-    def test_output_omits_dead_state_transitions(self) -> None:
-        raw_input = "\n".join(
-            [
-                "2 2 1",
-                "a b",
-                "q0",
-                "1 q1",
-                "q0 a q1",
-            ]
-        )
-        nfa = parse_input(raw_input)
-        dfa = construct_dfa(nfa)
-
-        output_text = format_output(dfa)
         self.assertEqual(
-            output_text,
-            "\n".join(
-                [
-                    "2",
-                    "q0",
-                    "1 q1",
-                    "q0 a q1",
-                ]
-            ),
+            simplified.productions["S"],
+            {
+                ("a",),
+                ("a", "A"),
+                ("b",),
+                ("b", "A"),
+                ("c", "c", "D"),
+            },
         )
+        self.assertEqual(simplified.productions["A"], {("a", "b", "B")})
+        self.assertEqual(simplified.productions["B"], {("a",), ("a", "A")})
+        self.assertEqual(simplified.productions["D"], {("d", "d", "d")})
 
-
-class TestTextInputFormat(unittest.TestCase):
-    def test_text_input_parses_n_m_t_and_transitions(self) -> None:
-        raw_input = "\n".join(
-            [
-                "3 3 3",
-                "a b eps",
-                "q0",
-                "1 q2",
-                "q0 eps q1",
-                "q1 a q2",
-                "q2 b q2",
-            ]
+    def test_nullable_start_language_keeps_start_epsilon(self) -> None:
+        cfg = parse_cfg_input(
+            """
+            CFG
+            variables: S A
+            terminals: a
+            start: S
+            productions:
+            S -> A
+            A -> eps | a
+            """
         )
-        nfa = parse_input(raw_input)
+        simplified = simplify_cfg(cfg)
 
-        self.assertEqual(nfa.nfa_states, {"q0", "q1", "q2"})
-        self.assertEqual(nfa.alphabet, {"a", "b", "eps"})
-        self.assertEqual(nfa.start_state, "q0")
-        self.assertEqual(nfa.accept_states, {"q2"})
-        self.assertEqual(nfa.transitions["q0"]["eps"], {"q1"})
-        self.assertEqual(nfa.transitions["q1"]["a"], {"q2"})
-        self.assertEqual(nfa.transitions["q2"]["b"], {"q2"})
+        self.assertIn((), simplified.productions[simplified.start_symbol])
+        self.assertFalse(has_epsilon_production(simplified, ignore_start=True))
+        self.assertFalse(has_unit_production(simplified))
 
-    def test_text_input_rejects_wrong_transition_count(self) -> None:
-        raw_input = "\n".join(
-            [
-                "2 2 2",
-                "a b",
-                "q0",
-                "1 q1",
-                "q0 a q1",
-            ]
+    def test_transitive_unit_productions_are_removed(self) -> None:
+        cfg = parse_cfg_input(
+            """
+            CFG
+            variables: S A B
+            terminals: x
+            start: S
+            productions:
+            S -> A
+            A -> B
+            B -> x
+            """
         )
+        simplified = simplify_cfg(cfg)
 
-        with self.assertRaises(ValueError):
-            parse_input(raw_input)
+        self.assertFalse(has_unit_production(simplified))
+        self.assertEqual(simplified.productions["S"], {("x",)})
+
+
+class TestPdaToCfg(unittest.TestCase):
+    def test_assignment_pda_text_parser(self) -> None:
+        pda = parse_pda_input(PDA_SAMPLE)
+
+        self.assertEqual(pda.states, {"q0", "q1"})
+        self.assertEqual(pda.input_symbols, {"a", "b"})
+        self.assertEqual(pda.stack_symbols, {"B", "z0"})
+        self.assertEqual(pda.start_state, "q0")
+        self.assertEqual(pda.start_stack_symbol, "z0")
+        self.assertEqual(pda.transitions[0].push_symbols, ("B", "z0"))
+        self.assertEqual(pda.transitions[-1].input_symbol, "eps")
+        self.assertEqual(pda.transitions[-1].push_symbols, ())
+
+    def test_assignment_pda_generates_expected_core_productions(self) -> None:
+        pda = parse_pda_input(PDA_SAMPLE)
+        cfg = convert_pda_to_cfg(pda)
+
+        self.assertIn(("[q0,z0,q0]",), cfg.productions["S"])
+        self.assertIn(("[q0,z0,q1]",), cfg.productions["S"])
+        self.assertIn(("a",), cfg.productions["[q0,B,q1]"])
+        self.assertIn((), cfg.productions["[q1,B,q1]"])
+        self.assertIn((), cfg.productions["[q1,z0,q1]"])
+
+    def test_pda_generated_cfg_can_be_simplified(self) -> None:
+        pda = parse_pda_input(PDA_SAMPLE)
+        cfg = convert_pda_to_cfg(pda)
+        simplified = simplify_cfg(cfg)
+
+        self.assertIn("S", simplified.variables)
+        self.assertFalse(has_epsilon_production(simplified, ignore_start=False))
+        self.assertFalse(has_unit_production(simplified))
+        for lhs, alternatives in simplified.productions.items():
+            self.assertIn(lhs, simplified.variables)
+            for rhs in alternatives:
+                self.assertTrue(set(rhs) <= simplified.variables | simplified.terminals)
 
 
 if __name__ == "__main__":

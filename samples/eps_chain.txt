@@ -1,7 +1,0 @@
-3 3 3
-a b eps
-q0
-1 q2
-q0 eps q1
-q1 a q2
-q2 b q2

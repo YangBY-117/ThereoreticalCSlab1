@@ -1,92 +1,103 @@
-# NFA -> DFA (with ε transitions) Lab Skeleton
+# 理论计算机科学基础课程实验（二）
 
-This repository provides a collaboration-friendly skeleton for subset construction.
+实验二内容：
 
-## Project Structure
+1. 消除上下文无关文法中的 `eps` 产生式、单产生式和无用符号。
+2. 将下推自动机构造为等价上下文无关文法。
+3. 将 PDA 输出的等价 CFG 再进行文法变换，得到没有 `eps` 产生式、单产生式和无用符号的 CFG。
 
-- `main.py`: entrypoint and workflow wiring.
-- `model.py`: core data structures (`NFA`, `DFA`, shared type aliases).
-- `parser.py`: input parsing (`parse_input`).
-- `epsilon.py`: `epsilon_closure`, `move`, `canonical_subset`.
-- `subset_construction.py`: BFS subset construction (`construct_dfa`).
-- `output.py`: output formatting (`format_output`).
-- `tests.py`: minimal verification tests.
+## 文件结构
 
-## Module Responsibilities
+- `model.py`：CFG、PDA 和 PDA 转移的数据结构。
+- `parser.py`：CFG/PDA 文本输入和 JSON 输入解析。
+- `grammar_transform.py`：CFG 变换算法。
+- `pda_to_cfg.py`：PDA 到 CFG 的等价构造算法。
+- `output.py`：CFG 输出格式化。
+- `main.py`：命令行入口。
+- `tests.py`：单元测试。
+- `samples/cfg_sample.txt`：实验文档给出的 CFG 样例。
+- `samples/pda_sample.txt`：实验文档给出的 PDA 样例。
+- `report_draft.md`：实验报告草稿。
+- `screenshot_notes.md`：运行截图整理说明。
 
-- **model**: keeps shared data contracts stable for all contributors.
-- **parser**: turns raw input into normalized `NFA` model.
-- **epsilon**: isolated, unit-testable epsilon logic.
-- **subset_construction**: single source of truth for BFS state discovery.
-- **output**: keeps presentation independent from algorithm logic.
-- **main**: only orchestration, no business logic.
-
-## Naming Convention (snake_case)
-
-Key unified names:
-
-- `nfa_states`, `alphabet`, `start_state`, `accept_states`, `transitions`, `eps_symbol`
-- `epsilon_closure`, `move`, `canonical_subset`, `construct_dfa`, `format_output`
-- `subset_to_dfa_id`, `dfa_id_to_subset`, `dfa_transitions`, `dfa_accept_states`
-- `visited_subsets`, `bfs_queue`, `current_subset`, `next_subset`
-
-## Core Flow
-
-`parse_input` -> initial `epsilon_closure({start_state})` -> BFS subset construction -> `format_output`
-
-Subset construction follows lab constraints:
-
-1. start DFA state is closure of NFA start state.
-2. transition rule: `epsilon_closure(move(S, a))` for non-`eps` symbols only.
-3. empty subset is skipped (no explicit dead state output).
-4. accepting DFA states are subsets intersecting NFA accepting set.
-5. DFA naming is `q0`, `q1`, ... by BFS discovery order.
-
-## Run
-
-```bash
-python main.py path/to/nfa.txt
-cat nfa.txt | python main.py --stdin
-```
-
-Input sources are mutually exclusive: choose one of `input_file` or `--stdin`.
-
-NFA text input format:
+## CFG 输入格式
 
 ```text
-N M T
-<alphabet symbols separated by spaces>
-<start_state>
-F <accept_state_1> <accept_state_2> ...
-<from symbol to>
-... (T lines)
+CFG
+variables: S A B C D
+terminals: a b c d
+start: S
+productions:
+S -> a | bA | B | ccD
+A -> abB | eps
+B -> aA
+C -> ddC
+D -> ddd
 ```
 
-DFA output format:
+右部可以写成空格分隔形式，如 `b A`，也可以写成实验文档中的紧凑形式，如 `bA`、`ccD`、`ddd`。空串统一写为 `eps`。
+
+## PDA 输入格式
 
 ```text
-<dfa_state_count>
-<dfa_start_state>
-K <dfa_accept_state_1> <dfa_accept_state_2> ...
-<from symbol to>
-...
+PDA
+states: q0 q1
+input_symbols: a b
+stack_symbols: B z0
+start_state: q0
+start_stack: z0
+accept_states:
+transitions:
+q0 b z0 -> q0 Bz0
+q0 b B -> q0 BB
+q0 a B -> q1 eps
+q1 a B -> q1 eps
+q1 eps B -> q1 eps
+q1 eps z0 -> q1 eps
 ```
 
-## Test
+其中转移格式为：
 
-```bash
-python -m unittest tests.py -v
+```text
+当前状态 输入符号 栈顶符号 -> 下一状态 入栈串
 ```
 
-## Collaboration Suggestion
+`eps` 可用于输入空串或入栈空串。当前实现按空栈接受的标准构造生成等价 CFG。
 
-- **Parser owner**: focus on `parser.py` + `model.py`.
-- **Epsilon owner**: focus on `epsilon.py` + closure-focused tests.
-- **BFS owner**: focus on `subset_construction.py`.
-- **Output/Test owner**: focus on `output.py` + `tests.py`.
+## 运行
 
-## Current Assumptions
+CFG 变换：
 
-- `eps_symbol` is fixed to `"eps"` unless overridden in parser input.
-- Assignment text input format is fully supported and validated by `parse_input`.
-- Parser also accepts dict/JSON input for internal tests and debugging.
+```powershell
+python -B .\main.py cfg .\samples\cfg_sample.txt
+```
+
+PDA 到 CFG，并继续规约：
+
+```powershell
+python -B .\main.py pda .\samples\pda_sample.txt
+```
+
+从标准输入读取：
+
+```powershell
+Get-Content .\samples\cfg_sample.txt | python -B .\main.py cfg --stdin
+```
+
+## 测试
+
+```powershell
+python -B -m unittest tests.py -v
+```
+
+测试覆盖：
+
+- 实验文档 CFG 样例的 `eps` 产生式消除。
+- 单产生式消除。
+- 无用符号删除。
+- 开始符号可推出空串时的语言保持。
+- 实验文档 PDA 样例的解析、等价 CFG 构造和二次规约。
+
+## 说明
+
+如果原文法的开始符号可以推出空串，则完全等价的文法必须保留开始符号的一条 `eps` 产生式；否则无法保持原语言中的空串。本程序在这种情况下只允许新的开始符号保留 `eps`，其余变量不会保留 `eps` 产生式。
